@@ -44,6 +44,9 @@ const slugOf = (value: unknown) =>
 const isSlugList = (value: unknown): value is Record<string, unknown>[] =>
   Array.isArray(value) && value.length > 0 && value.every((entry) => slugOf(entry) !== undefined);
 
+/** A Payload component (`{ path, serverProps }`) fills its slot whole. */
+const isComponent = (value: unknown) => isRecord(value) && typeof value.path === "string";
+
 const format = (path: Path) => (path.length === 0 ? "(root)" : path.join("."));
 
 const matches = (pattern: string, path: Path) => {
@@ -97,7 +100,7 @@ const changedSlots = (
       ? []
       : [{ path, kind: "list", added: after.length - previous.length, value: after }];
   }
-  if (isRecord(after) && (before === undefined || isRecord(before))) {
+  if (isRecord(after) && !isComponent(after) && (before === undefined || isRecord(before))) {
     const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after)]);
     return [...keys].flatMap((key) =>
       changedSlots(before?.[key], after[key], stopAt, [...path, key]),
