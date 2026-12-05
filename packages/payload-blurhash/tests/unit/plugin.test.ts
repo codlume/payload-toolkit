@@ -2,7 +2,15 @@ import { readFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { buildConfig, type Config, type FieldHook, type SharpDependency } from "payload";
+import {
+  buildConfig,
+  type Config,
+  type Field,
+  type FieldHook,
+  sanitizeConfig,
+  type SharpDependency,
+} from "payload";
+import { sanitizeConfig as sanitizeNewestConfig } from "payload-newest";
 import hostSharp from "sharp";
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
 
@@ -57,6 +65,28 @@ const buildPayloadConfig = (
     plugins,
     secret: "unit-test-secret",
   });
+
+// A db adapter typed for one Payload version does not fit the other's config type.
+const neverOpenDatabase = () => {
+  throw new Error("Sanitizing a config never opens its database.");
+};
+
+// Turns on every option that makes Payload add top-level fields to an upload collection.
+const createMaximalConfig = () =>
+  ({
+    collections: [
+      {
+        fields: [],
+        folders: true,
+        slug: "media",
+        trash: true,
+        upload: { imageSizes: [{ name: "thumbnail", width: 16 }] },
+        versions: { drafts: true },
+      },
+    ],
+    db: { defaultIDType: "number", init: neverOpenDatabase },
+    secret: "unit-test-secret",
+  }) satisfies Config;
 
 describe("blurHashPlugin", () => {
   test("requires configured collections", () => {
@@ -604,6 +634,59 @@ describe("blurHashPlugin", () => {
       ].join("\n"),
       name: "BlurHashPluginConfigError",
     });
+  });
+
+  test.each([
+    ["payload", sanitizeConfig],
+    ["payload-newest", sanitizeNewestConfig],
+  ] as const)(
+    "rejects every field name %s adds to an upload collection",
+    async (_label, sanitize) => {
+      const { collections } = await sanitize(createMaximalConfig());
+      const payloadFieldNames = collections
+        .filter(({ slug }) => slug === "media")
+        .flatMap(({ fields }) => fields.flatMap((field) => ("name" in field ? [field.name] : [])));
+
+      const accepts = async (fieldName: string) => {
+        try {
+          await blurHashPlugin({ collections: ["media"], enabled: false, fieldName })(
+            createMaximalConfig(),
+          );
+          return true;
+        } catch (error) {
+          return !(error instanceof Error && error.message.includes(`"${fieldName}"`));
+        }
+      };
+      const accepted = await Promise.all(payloadFieldNames.map(accepts));
+
+      expect(
+        payloadFieldNames.filter((_, index) => accepted[index]),
+        "payload-blurhash accepts these Payload-owned field names; add them to PAYLOAD_OWNED_FIELD_NAMES in src/plugin.ts",
+      ).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["a row", { fields: [{ name: "placeholder", type: "text" }], type: "row" }],
+    [
+      "a collapsible",
+      { fields: [{ name: "placeholder", type: "text" }], label: "Meta", type: "collapsible" },
+    ],
+    [
+      "an unnamed group",
+      { fields: [{ name: "placeholder", type: "text" }], label: "Meta", type: "group" },
+    ],
+    [
+      "an unnamed tab",
+      { tabs: [{ fields: [{ name: "placeholder", type: "text" }], label: "Meta" }], type: "tabs" },
+    ],
+  ] satisfies [string, Field][])("rejects a host field hidden in %s", (_label, field) => {
+    expect(() =>
+      blurHashPlugin({ collections: ["media"], enabled: false, fieldName: "placeholder" })({
+        ...createMaximalConfig(),
+        collections: [{ fields: [field], slug: "media", upload: true }],
+      }),
+    ).toThrow('Collection "media" already has a top-level data-bearing field named "placeholder".');
   });
 
   test("leaves the source collection unchanged", async () => {

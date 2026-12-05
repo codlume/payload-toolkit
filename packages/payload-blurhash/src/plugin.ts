@@ -1,13 +1,13 @@
 import { availableParallelism } from "node:os";
 
-import type {
-  CollectionConfig,
-  Config,
-  Field,
-  FieldHook,
-  Plugin,
-  TextField,
-  UploadCollectionSlug,
+import {
+  type CollectionConfig,
+  type Config,
+  type FieldHook,
+  flattenTopLevelFields,
+  type Plugin,
+  type TextField,
+  type UploadCollectionSlug,
 } from "payload";
 
 import { createBlurHashGeneration, trackBlurHashOperation } from "./blur-hash-generation.ts";
@@ -229,25 +229,6 @@ const resolveLimits = (value: unknown, problems: string[]) => {
   return limits;
 };
 
-const hasTopLevelDataField = (fields: Field[], fieldName: string): boolean =>
-  fields.some((field) => {
-    if ("name" in field && typeof field.name === "string") {
-      return field.name === fieldName;
-    }
-
-    if (field.type === "tabs") {
-      return field.tabs.some((tab) => {
-        if ("name" in tab && typeof tab.name === "string") {
-          return tab.name === fieldName;
-        }
-
-        return hasTopLevelDataField(tab.fields, fieldName);
-      });
-    }
-
-    return "fields" in field && hasTopLevelDataField(field.fields, fieldName);
-  });
-
 const findConfigurationProblems = (
   config: Config,
   options: BlurHashPluginOptions,
@@ -293,7 +274,7 @@ const findConfigurationProblems = (
       );
     }
 
-    if (hasTopLevelDataField(collection.fields, fieldName)) {
+    if (flattenTopLevelFields(collection.fields).some((field) => field.name === fieldName)) {
       problems.push(
         `Collection "${slug}" already has a top-level data-bearing field named "${fieldName}".`,
       );

@@ -1,5 +1,13 @@
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { buildConfig, type Config, type FieldHook, type Plugin } from "payload";
+import {
+  buildConfig,
+  type Config,
+  type Field,
+  type FieldHook,
+  type Plugin,
+  sanitizeConfig,
+} from "payload";
+import { sanitizeConfig as sanitizeNewestConfig } from "payload-newest";
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
 
 import { activityPlugin, type ActivityPluginOptions } from "@codlume/payload-activity";
@@ -99,6 +107,47 @@ const buildPayloadConfig = (
     plugins,
     secret: "activity-unit-test-secret",
   });
+
+// The 3.88 types lack `minRequestInterval`, so it must not be checked as a fresh literal.
+const forgotPassword = { expiration: 3_600_000, minRequestInterval: 60_000 };
+
+// A db adapter typed for one Payload version does not fit the other's config type.
+const neverOpenDatabase = () => {
+  throw new Error("Sanitizing a config never opens its database.");
+};
+
+// Turns on every option that makes Payload add top-level fields to a collection or global.
+const createMaximalConfig = () =>
+  ({
+    admin: { user: "users" },
+    collections: [
+      {
+        auth: {
+          forgotPassword,
+          loginWithUsername: true,
+          maxLoginAttempts: 5,
+          useAPIKey: true,
+          useSessions: true,
+          verify: true,
+        },
+        fields: [],
+        folders: true,
+        slug: "users",
+        trash: true,
+      },
+      {
+        fields: [],
+        folders: true,
+        slug: "media",
+        trash: true,
+        upload: { imageSizes: [{ name: "thumbnail", width: 16 }] },
+        versions: { drafts: true },
+      },
+    ],
+    db: { defaultIDType: "number", init: neverOpenDatabase },
+    globals: [{ fields: [], slug: "settings", versions: { drafts: true } }],
+    secret: "activity-unit-test-secret",
+  }) satisfies Config;
 
 describe("activityPlugin", () => {
   test("requires at least one configured target", () => {
@@ -532,6 +581,71 @@ describe("activityPlugin", () => {
       });
     },
   );
+
+  test.each([
+    ["payload", sanitizeConfig],
+    ["payload-newest", sanitizeNewestConfig],
+  ] as const)(
+    "rejects every field name %s adds to a collection or global",
+    async (_label, sanitize) => {
+      const source = createMaximalConfig();
+      const targets = new Set([...source.collections, ...source.globals].map(({ slug }) => slug));
+      const { collections, globals } = await sanitize(source);
+      const payloadFieldNames = [...collections, ...globals]
+        .filter(({ slug }) => targets.has(slug))
+        .flatMap(({ fields }) => fields.flatMap((field) => ("name" in field ? [field.name] : [])));
+
+      const accepts = async (fieldName: string) => {
+        try {
+          await activityPlugin({
+            collections: ["users", "media"],
+            fieldName,
+            globals: ["settings"],
+          })(createMaximalConfig());
+          return true;
+        } catch (error) {
+          return !(error instanceof Error && error.message.includes(`"${fieldName}"`));
+        }
+      };
+      const accepted = await Promise.all(payloadFieldNames.map(accepts));
+
+      expect(
+        payloadFieldNames.filter((_, index) => accepted[index]),
+        "payload-activity accepts these Payload-owned field names; add them to PAYLOAD_OWNED_FIELD_NAMES or PAYLOAD_AUTH_FIELD_NAMES in src/plugin.ts",
+      ).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["a row", { fields: [{ name: "lastModifiedBy", type: "text" }], type: "row" }],
+    [
+      "a collapsible",
+      { fields: [{ name: "lastModifiedBy", type: "text" }], label: "Meta", type: "collapsible" },
+    ],
+    [
+      "an unnamed group",
+      { fields: [{ name: "lastModifiedBy", type: "text" }], label: "Meta", type: "group" },
+    ],
+    [
+      "an unnamed tab",
+      {
+        tabs: [{ fields: [{ name: "lastModifiedBy", type: "text" }], label: "Meta" }],
+        type: "tabs",
+      },
+    ],
+  ] satisfies [string, Field][])("detects a host field hidden in %s", (_label, field) => {
+    expect(() =>
+      activityPlugin({ collections: ["posts"] })({
+        ...createSourceConfig(),
+        collections: [
+          { auth: true, fields: [], slug: "users" },
+          { fields: [field], slug: "posts" },
+        ],
+      }),
+    ).toThrow(
+      'Collection "posts" already has a top-level data-bearing field named "lastModifiedBy".',
+    );
+  });
 
   test("reports collisions with Payload's configured folder field", async () => {
     await expect(

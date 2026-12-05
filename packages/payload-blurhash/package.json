@@ -63,6 +63,7 @@
     "jsdom": "26.1.0",
     "next": "15.4.11",
     "payload": "3.88.0",
+    "payload-newest": "npm:payload@3.90.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sharp": "0.35.3",
