@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import type { Config } from "payload";
 import sharp from "sharp";
 import { expect, test } from "vitest";
@@ -15,6 +16,7 @@ test("keeps the host app's config and leaves it alone when disabled", async () =
         { fields: [{ name: "alt", type: "text" }], slug: "media", upload: true },
         { fields: [], slug: "posts" },
       ],
+      db: sqliteAdapter({ client: { url: ":memory:" } }),
       secret: "host-config",
       sharp,
     }),

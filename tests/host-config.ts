@@ -31,6 +31,7 @@ type Expectation = {
 
 const SENTINEL_KEY = "appSentinel";
 const SENTINEL_SLUG = "app-sentinel";
+const appSentinel = () => undefined;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
@@ -109,7 +110,6 @@ const changedSlots = (
   return [{ path, kind: "value", added: 0, value: after }];
 };
 
-/** Walks to `path`, creating the app's objects along the way, and returns its parent. */
 const parentOf = (root: unknown, path: Path) => {
   let node: unknown = root;
   for (const segment of path.slice(0, -1)) {
@@ -181,7 +181,7 @@ const withSentinels = (host: object, slots: readonly Slot[]) => {
       });
     } else if (slot.kind === "value") {
       const sentinel =
-        typeof slot.value === "function" ? function appSentinel() {} : `app:${format(slot.path)}`;
+        typeof slot.value === "function" ? appSentinel.bind(undefined) : `app:${format(slot.path)}`;
       place(host, slot.path, sentinel);
       expectations.push({ path: slot.path, sentinel, kind: slot.kind, minLength: 0 });
     }

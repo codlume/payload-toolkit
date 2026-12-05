@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import type { Config } from "payload";
 import { expect, test } from "vitest";
 
@@ -21,6 +22,7 @@ test("keeps the host app's config and leaves it alone when disabled", async () =
         { admin: { livePreview: { url } }, fields: [], slug: "header" },
         { fields: [], slug: "footer" },
       ],
+      db: sqliteAdapter({ client: { url: ":memory:" } }),
       secret: "host-config",
     }),
     apply: (config, enabled) => livePreviewPlugin({ enabled })(config),
