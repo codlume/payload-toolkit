@@ -1,5 +1,3 @@
-// Owner: core. Frozen once the lifecycle and admin threads start building against it.
-// Everything src/lifecycle/** and src/admin/** import from core lives here or is re-exported here.
 import type {
   CollectionBeforeOperationHook,
   CollectionConfig,
@@ -148,7 +146,7 @@ export type GlobalLifecycleHooks = Partial<
 };
 
 /**
- * Owned by the lifecycle thread through src/lifecycle/index.ts. Core calls
+ * Implemented by src/lifecycle/index.ts. Core calls
  * `requiredWriteActions` from the create and update access wrappers and holds the write
  * when every returned action that applies to the resource is granted. Returning a superset
  * is always safe. Returning less than the interim rule is safe only when the hooks returned
@@ -168,7 +166,7 @@ type GlobalElements = NonNullable<NonNullable<GlobalConfig["admin"]>["components
 type JsonFieldComponents = NonNullable<JSONField["admin"]>["components"];
 
 /**
- * Owned by the matrix thread through src/admin/index.ts. Server components recover the
+ * Implemented by src/admin/index.ts. Server components recover the
  * enforcer with `enforcerOf(payload)` and the editor with `enforcer.subject(req)`, where
  * `req` is the request object, never the field-filtered `user` prop.
  */
@@ -178,6 +176,14 @@ export type AdminModule = {
   collectionEdit: (resource: Resource) => EditSlots | undefined;
   globalElements: (resource: Resource) => GlobalElements | undefined;
 };
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const isId = (value: unknown): value is DefaultDocumentIDType =>
+  typeof value === "string" || typeof value === "number";
+
+export const idOf = (doc: unknown) => (isRecord(doc) && isId(doc.id) ? doc.id : null);
 
 const isEnforcer = (value: unknown): value is Enforcer =>
   typeof value === "object" &&
