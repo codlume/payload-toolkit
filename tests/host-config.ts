@@ -21,7 +21,12 @@ export type HostConfigSpec<Config extends object> = {
 };
 
 type Path = readonly string[];
-type Slot = { path: Path; kind: "entry" | "list" | "value"; added: number; value: unknown };
+type Slot = {
+  path: Path;
+  kind: "entry" | "list" | "removed" | "value";
+  added: number;
+  value: unknown;
+};
 type Expectation = {
   path: Path;
   sentinel: unknown;
@@ -85,13 +90,24 @@ const changedSlots = (
     return [{ path, kind: "value", added: 0, value: after }];
   }
   if (isSlugList(after) && (before === undefined || isSlugList(before))) {
-    return after.flatMap((entry) => {
-      const slug = slugOf(entry) ?? "";
-      const previous = child(before, slug);
-      return previous === undefined
-        ? [{ path: [...path, slug], kind: "entry" as const, added: 0, value: entry }]
-        : changedSlots(previous, entry, stopAt, [...path, slug]);
-    });
+    const removed = (before ?? [])
+      .map((entry) => slugOf(entry) ?? "")
+      .filter((slug) => child(after, slug) === undefined)
+      .map((slug) => ({
+        path: [...path, slug],
+        kind: "removed" as const,
+        added: 0,
+        value: undefined,
+      }));
+    return after
+      .flatMap((entry) => {
+        const slug = slugOf(entry) ?? "";
+        const previous = child(before, slug);
+        return previous === undefined
+          ? [{ path: [...path, slug], kind: "entry" as const, added: 0, value: entry }]
+          : changedSlots(previous, entry, stopAt, [...path, slug]);
+      })
+      .concat(removed);
   }
   if (Array.isArray(after)) {
     const previous: unknown[] = Array.isArray(before) ? before : [];
@@ -184,6 +200,13 @@ const withSentinels = (host: object, slots: readonly Slot[]) => {
         typeof slot.value === "function" ? appSentinel.bind(undefined) : `app:${format(slot.path)}`;
       place(host, slot.path, sentinel);
       expectations.push({ path: slot.path, sentinel, kind: slot.kind, minLength: 0 });
+    } else if (slot.kind === "removed") {
+      expectations.push({
+        path: slot.path,
+        sentinel: at(host, slot.path),
+        kind: slot.kind,
+        minLength: 0,
+      });
     }
   }
   return expectations;
@@ -199,9 +222,21 @@ const lost = (output: unknown, { path, sentinel, kind, minLength }: Expectation)
       ? `${format(path)} kept the app's entry but lost the plugin's own.`
       : undefined;
   }
+  if (kind === "removed") {
+    return value === sentinel ? undefined : `${format(path)} was removed; keep the app's entry.`;
+  }
   return value === sentinel
     ? undefined
     : `${format(path)} lost the app's value; spread the app's config after the plugin's so the app wins this slot.`;
+};
+
+/** Freezes the app's config so a plugin that edits it in place throws instead of passing. */
+const freeze = <Value>(value: Value): Value => {
+  if ((Array.isArray(value) || isRecord(value)) && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(freeze);
+  }
+  return value;
 };
 
 const normalize = (text: string) => text.replaceAll(/\s+/g, " ");
@@ -214,7 +249,7 @@ export const findHostConfigProblems = async <Config extends object>(
   const problems: string[] = [];
 
   const bare = spec.host();
-  const slots = changedSlots(bare, await spec.apply(bare, true), replaces);
+  const slots = changedSlots(bare, await spec.apply(freeze(bare), true), replaces);
   for (const pattern of replaces) {
     if (!slots.some((slot) => matches(pattern, slot.path))) {
       problems.push(`replaces "${pattern}" matches no slot the plugin writes; delete it.`);
@@ -227,7 +262,7 @@ export const findHostConfigProblems = async <Config extends object>(
   };
 
   const enabled = sentinelHost();
-  const output = await spec.apply(enabled.host, true);
+  const output = await spec.apply(freeze(enabled.host), true);
   for (const expectation of enabled.expectations) {
     if (!(expectation.kind === "value" && matchesAny(replaces, expectation.path))) {
       const problem = lost(output, expectation);
@@ -240,7 +275,7 @@ export const findHostConfigProblems = async <Config extends object>(
   const disabled = sentinelHost();
   const changes = changedSlots(
     disabled.host,
-    await spec.apply(disabled.host, false),
+    await spec.apply(freeze(disabled.host), false),
     kept.map(([pattern]) => pattern),
   );
   for (const change of changes) {
