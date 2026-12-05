@@ -5,16 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { publishedPackages } from "../published-packages.mjs";
 import { runCommand } from "../run-command.mjs";
 import { compatibilityLanes, dependencyVersions, pnpmVersion } from "./versions.mjs";
 
 const repositoryDirectory = fileURLToPath(new URL("../../", import.meta.url));
 const applicationSourceDirectory = path.join(repositoryDirectory, "apps/payload-cms");
-const packageDirectories = Object.freeze({
-  "@codlume/payload-activity": path.join(repositoryDirectory, "packages/payload-activity"),
-  "@codlume/payload-blurhash": path.join(repositoryDirectory, "packages/payload-blurhash"),
-  "@codlume/payload-live-preview": path.join(repositoryDirectory, "packages/payload-live-preview"),
-});
+const packageDirectories = Object.fromEntries(
+  publishedPackages.map(({ directory, name }) => [name, path.join(repositoryDirectory, directory)]),
+);
 const maximumPackOutputBytes = 10 * 1024 * 1024;
 
 const requireEnvironment = (name) => {
