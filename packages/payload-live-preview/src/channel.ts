@@ -7,19 +7,23 @@ export const diagnostics =
     if (debug) console.debug(`[${type}:${side}] ${event}`, ...(detail ? [detail] : []));
   };
 
-/** Owns the handshake and validates messages before calling either adapter. */
+/**
+ * Owns the handshake and validates messages before calling either adapter.
+ * Runs `cancel` before every intent (a renewed handshake, a sent or received locate, disposal),
+ * so the adapter's pending find, reveal, and selection never outlive a newer intent.
+ */
 export const connect = ({
   peer,
   origin,
   onConnect,
-  onPeerReady,
+  cancel,
   onLocate,
   log,
 }: {
   peer: Window;
   origin: string;
   onConnect: () => void;
-  onPeerReady: () => void;
+  cancel: () => void;
   onLocate: (ids: string[]) => void;
   log: ReturnType<typeof diagnostics>;
 }) => {
@@ -56,11 +60,12 @@ export const connect = ({
         onConnect();
       } else if (!message.ack) {
         log("reset");
-        onPeerReady();
+        cancel();
       }
       if (!message.ack) post({ type, event: "ready", ack: true });
     } else if (connected) {
       log("received locate", message.ids);
+      cancel();
       onLocate(message.ids);
     } else log("dropped locate before connection", message.ids);
   };
@@ -72,6 +77,7 @@ export const connect = ({
         log("dropped locate before connection", ids);
         return false;
       }
+      cancel();
       post({ type, event: "locate", ids });
       log("sent locate", ids);
       return true;
@@ -79,6 +85,7 @@ export const connect = ({
     dispose() {
       window.removeEventListener("message", receive);
       connected = false;
+      cancel();
       log("reset");
     },
   };

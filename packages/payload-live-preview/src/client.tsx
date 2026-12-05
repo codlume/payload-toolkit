@@ -71,10 +71,7 @@ export const PreviewBridgeAdmin = ({ debug = false }: { debug?: boolean }) => {
       const ids = matches.map(({ row }) => row.id);
       const id = ids[0];
       const header = event.type === "click" && !!target.closest(".collapsible__toggle-wrap");
-      if (!id || (id === selected && !header)) return;
-      work.cancel();
-      visuals?.cancelReveal();
-      if (channel.locate(ids)) selected = id;
+      if (id && (id !== selected || header) && channel.locate(ids)) selected = id;
     };
     const start = () =>
       connect({
@@ -86,14 +83,12 @@ export const PreviewBridgeAdmin = ({ debug = false }: { debug?: boolean }) => {
           formElement.addEventListener("focusin", select);
           formElement.addEventListener("click", select);
         },
-        onPeerReady() {
+        cancel() {
           work.cancel();
           visuals?.cancelReveal();
           selected = undefined;
         },
         onLocate(ids) {
-          visuals?.cancelReveal();
-          selected = undefined;
           const visited = new Set<string>();
           let fallbackLogged = false;
           work.locate(ids, () => {
@@ -143,11 +138,9 @@ export const PreviewBridgeAdmin = ({ debug = false }: { debug?: boolean }) => {
       });
     let channel = start();
     const reset = () => {
-      work.cancel();
       channel.dispose();
       visuals?.dispose();
       visuals = undefined;
-      selected = undefined;
       formElement.removeEventListener("focusin", select);
       formElement.removeEventListener("click", select);
     };
