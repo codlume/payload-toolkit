@@ -10,7 +10,7 @@
 
 ### Code Refactoring
 
-* **payload-live-preview:** cancel pending work on every new intent ([#142](https://github.com/codlume/payload-toolkit/issues/142)) ([541e98c](https://github.com/codlume/payload-toolkit/commit/541e98cf353255e926830f41a8f3661306d413b7))
+* **payload-live-preview:** cancel pending work on every new intent ([#142](https://github.com/codlume/payload-toolkit/issues/142)) ([541e98c](https://github.com/codlume/payload-toolkit/commit/541e98cf353255e926830f41a8f3661306d413b7)) by @hadrysm
 
 ## [0.1.1](https://github.com/codlume/payload-toolkit/compare/payload-live-preview-v0.1.0...payload-live-preview-v0.1.1) (2026-09-27)
 
