@@ -10,12 +10,15 @@ import type {
 } from "payload";
 import { combineQueries, executeAccess, Forbidden, NotFound } from "payload";
 
-import type {
-  ActionId,
-  Enforcer,
-  LifecycleModule,
-  Resource,
-  WriteAccessArgs,
+import {
+  type ActionId,
+  type Enforcer,
+  idOf,
+  isId,
+  isRecord,
+  type LifecycleModule,
+  type Resource,
+  type WriteAccessArgs,
 } from "../contract.ts";
 import { can } from "../grants.ts";
 import { sameId } from "../resolve.ts";
@@ -80,14 +83,6 @@ const KINDS: Readonly<Record<string, Kind>> = {
   restoreVersion: "restore",
   update: "update",
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const isId = (value: unknown): value is DefaultDocumentIDType =>
-  typeof value === "string" || typeof value === "number";
-
-const idOf = (doc: unknown) => (isRecord(doc) && isId(doc.id) ? doc.id : null);
 
 type Reason = "denied" | "intent-missing" | "target-missing";
 
