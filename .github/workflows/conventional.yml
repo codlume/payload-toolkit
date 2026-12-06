@@ -1,8 +1,5 @@
-# Semantic PR titles, branch names and conventional commits.
-#
 # Copied from hadrysm/fleet/.github/workflows/conventional.yml, which is a
-# private reusable workflow this org repo can't call. The copy runs on
-# pull_request with fleet's input defaults inlined.
+# private reusable workflow this org repo can't call.
 name: conventional
 
 on:
@@ -42,9 +39,9 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref }}
           TYPES: feat|fix|chore|refactor|docs|test|perf|build|ci|style|revert
-          BOTS: dependabot|renovate
+          BOTS: dependabot/|renovate/|release-please--branches--
         run: |
-          if [[ "$BRANCH" =~ ^(${BOTS})/ ]]; then echo "ok: bot branch $BRANCH"; exit 0; fi
+          if [[ "$BRANCH" =~ ^(${BOTS}) ]]; then echo "ok: bot branch $BRANCH"; exit 0; fi
           if ! [[ "$BRANCH" =~ ^(${TYPES})/[a-z0-9._-]+$ ]]; then
             echo "::error::branch is not semantic (type/short-topic, e.g. feat/price-filters): $BRANCH"; exit 1
           fi
