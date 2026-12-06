@@ -33,10 +33,7 @@ export const createPreviewBridge = ({ serverURL, debug = false }: BridgeOptions)
       const ids = markedAncestors(event.target)
         .map((element) => element.dataset.payloadBlock!)
         .filter(Boolean);
-      if (!ids.length) return;
-      work.cancel();
-      visuals?.cancelReveal();
-      channel.locate(ids);
+      if (ids.length) channel.locate(ids);
     };
     const pointerover = (event: PointerEvent) =>
       visuals?.hover(markedAncestors(event.target)[0] ?? null);
@@ -53,12 +50,11 @@ export const createPreviewBridge = ({ serverURL, debug = false }: BridgeOptions)
         document.addEventListener("pointerover", pointerover);
         document.addEventListener("pointerout", pointerout);
       },
-      onPeerReady() {
+      cancel() {
         work.cancel();
         visuals?.cancelReveal();
       },
       onLocate(ids) {
-        visuals?.cancelReveal();
         work.locate(ids, () => {
           for (const [index, id] of ids.entries()) {
             const target = Array.from(
@@ -84,7 +80,6 @@ export const createPreviewBridge = ({ serverURL, debug = false }: BridgeOptions)
     active = {
       count: 0,
       dispose() {
-        work.cancel();
         channel.dispose();
         visuals?.dispose();
         document.removeEventListener("click", click, true);
