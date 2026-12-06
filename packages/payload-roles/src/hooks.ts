@@ -9,15 +9,18 @@ import type {
 } from "payload";
 import { Forbidden, ValidationError } from "payload";
 
-import type {
-  Capabilities,
-  CollectionLifecycleHooks,
-  Enforcer,
-  GlobalLifecycleHooks,
-  Grants,
-  LeadingBeforeOperation,
-  ResolvedOptions,
-  SubjectId,
+import {
+  type Capabilities,
+  type CollectionLifecycleHooks,
+  type Enforcer,
+  type GlobalLifecycleHooks,
+  type Grants,
+  idOf,
+  isId,
+  isRecord,
+  type LeadingBeforeOperation,
+  type ResolvedOptions,
+  type SubjectId,
 } from "./contract.ts";
 import { NO_CAPABILITIES, parsePermissions, unionGrants } from "./grants.ts";
 import {
@@ -42,12 +45,6 @@ import {
   type OperationTarget,
   requestKeyOf,
 } from "./scope.ts";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const isId = (value: unknown): value is SubjectId =>
-  typeof value === "string" || typeof value === "number";
 
 const isLocal = (req: { payloadAPI?: unknown }) => req.payloadAPI === "local";
 
@@ -276,9 +273,6 @@ const findRow = async (ctx: GuardContext, id: null | SubjectId) => {
   });
   return isRecord(row) ? row : null;
 };
-
-/** Payload hands the document an update is about to write to `beforeChange` as `originalDoc`. */
-const idOf = (doc: unknown): null | SubjectId => (isRecord(doc) && isId(doc.id) ? doc.id : null);
 
 const isTrashed = (doc: Record<string, unknown>) =>
   doc.deletedAt !== undefined && doc.deletedAt !== null;

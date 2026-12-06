@@ -5,6 +5,7 @@ import {
   type CellIssue,
   type Grant,
   type Grants,
+  isRecord,
   type Registry,
   type ResourceId,
   type StoredPermissions,
@@ -13,9 +14,6 @@ import {
 const ACTION_SET: ReadonlySet<string> = new Set(ACTION_IDS);
 
 const isActionId = (value: string): value is ActionId => ACTION_SET.has(value);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The only place a `Grants` value is constructed. Callers pass cells they already validated. */
 export const grantsOf = (cells: Iterable<Grant>): Grants =>

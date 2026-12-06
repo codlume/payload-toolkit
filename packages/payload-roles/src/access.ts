@@ -1,12 +1,13 @@
 import type { Access, AccessArgs, AccessResult } from "payload";
 
-import type {
-  ActionId,
-  Enforcer,
-  LifecycleModule,
-  Resource,
-  Subject,
-  WriteKey,
+import {
+  type ActionId,
+  type Enforcer,
+  isRecord,
+  type LifecycleModule,
+  type Resource,
+  type Subject,
+  type WriteKey,
 } from "./contract.ts";
 import { can } from "./grants.ts";
 import { sameId } from "./resolve.ts";
@@ -52,9 +53,6 @@ export const defaultAppAccess = (key: AccessKey): Access =>
   key === "unlock"
     ? ({ req }) => Boolean(req.user) && req.user?.collection === req.payload.config.admin.user
     : ({ req }) => Boolean(req.user);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const holdsAll = (
   subject: Extract<Subject, { kind: "member" }>,

@@ -1,14 +1,16 @@
 import type { Payload, PayloadRequest } from "payload";
 
-import type {
-  Capabilities,
-  Diagnostics,
-  Enforcer,
-  Grants,
-  Registry,
-  ResolvedOptions,
-  Subject,
-  SubjectId,
+import {
+  type Capabilities,
+  type Diagnostics,
+  type Enforcer,
+  type Grants,
+  isId,
+  isRecord,
+  type Registry,
+  type ResolvedOptions,
+  type Subject,
+  type SubjectId,
 } from "./contract.ts";
 import { NO_CAPABILITIES, parsePermissions, unionGrants } from "./grants.ts";
 
@@ -16,12 +18,6 @@ import { NO_CAPABILITIES, parsePermissions, unionGrants } from "./grants.ts";
 export const CAPABILITIES_TTL_MS = 5000;
 
 type Entry = { expiresAt: number; promise: Promise<Capabilities> };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const isId = (value: unknown): value is SubjectId =>
-  typeof value === "string" || typeof value === "number";
 
 /** Role ids from `user.roles`, which arrives as ids or populated docs depending on depth. */
 export const normalizeRoleIds = (value: unknown): SubjectId[] => {
