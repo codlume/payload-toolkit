@@ -14,6 +14,7 @@ import {
   type Capabilities,
   type Enforcer,
   enforcerOf,
+  isRecord,
   PLUGIN_SLUG,
   type Resource,
 } from "./contract.ts";
@@ -123,9 +124,6 @@ const transformGlobal = (global: GlobalConfig, { enforcer, tracker }: Context): 
     hooks: tracker.global(global.slug, global.hooks, lifecycle.globalHooks(resource, enforcer)),
   };
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 /**
  * Mongo builds unique indexes in the background, so the bootstrap claim is only safe after the

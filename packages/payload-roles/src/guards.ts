@@ -1,12 +1,13 @@
 // Pure decisions for writes to the users and roles collections, one document at a time. The
 // hooks in hooks.ts gather the inputs, call these, and throw.
-import type {
-  Capabilities,
-  Grants,
-  Registry,
-  ResolvedOptions,
-  StoredPermissions,
-  SubjectId,
+import {
+  type Capabilities,
+  type Grants,
+  isId,
+  type Registry,
+  type ResolvedOptions,
+  type StoredPermissions,
+  type SubjectId,
 } from "./contract.ts";
 import {
   checkPermissions,
@@ -76,9 +77,6 @@ export type UserTarget = {
 
 /** A stored user before the grants of its roles are read. */
 export type StoredUser = Omit<UserTarget, "capabilities">;
-
-const isId = (value: unknown): value is SubjectId =>
-  typeof value === "string" || typeof value === "number";
 
 const normalize = (value: unknown): unknown => {
   if (value === undefined || value === null) {

@@ -1,3 +1,4 @@
+import { publishedPackages } from "../published-packages.mjs";
 import { runCommand } from "../run-command.mjs";
 import { compatibilityLanes } from "./versions.mjs";
 
@@ -64,15 +65,7 @@ const runLane = async (lane) => {
 
 try {
   await runCommand({
-    arguments_: [
-      "--filter",
-      "@codlume/payload-activity",
-      "--filter",
-      "@codlume/payload-blurhash",
-      "--filter",
-      "@codlume/payload-live-preview",
-      "build",
-    ],
+    arguments_: [...publishedPackages.flatMap(({ name }) => ["--filter", name]), "build"],
     command: "pnpm",
     cwd: repositoryDirectory,
     env: process.env,

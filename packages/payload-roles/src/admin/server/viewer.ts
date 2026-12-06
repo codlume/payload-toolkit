@@ -1,9 +1,6 @@
 import { createLocalReq, type Payload, type TypeWithID } from "payload";
 
-import type { Enforcer, Subject } from "../../contract.ts";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+import { type Enforcer, isRecord, type Subject } from "../../contract.ts";
 
 const resolved = new WeakMap<object, Promise<Subject>>();
 
