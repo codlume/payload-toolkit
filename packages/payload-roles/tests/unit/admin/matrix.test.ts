@@ -364,6 +364,7 @@ describe("cells the editor cannot change", () => {
       }
       return item;
     };
+    const violations: string[] = [];
     for (let sequence = 0; sequence < 500; sequence += 1) {
       const model = pick(models);
       const all = applicableCells(model);
@@ -401,12 +402,17 @@ describe("cells the editor cannot change", () => {
                       }
                     : { type: "clean" };
         cells = applyOp(model, cells, op).cells;
-        expect(publishWithoutUpdate(model, cells)).toEqual([]);
+        for (const row of publishWithoutUpdate(model, cells)) {
+          violations.push(`sequence ${sequence} step ${step}: ${row.id} publish without update`);
+        }
         for (const [cell, on] of fixed) {
-          expect(cells.has(cell), cell).toBe(on);
+          if (cells.has(cell) !== on) {
+            violations.push(`sequence ${sequence} step ${step}: fixed ${cell} changed`);
+          }
         }
       }
     }
+    expect(violations.slice(0, 10), `${violations.length} violations`).toEqual([]);
   });
 });
 
