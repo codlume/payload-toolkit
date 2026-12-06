@@ -1,14 +1,14 @@
-import type {
-  CollectionConfig,
-  CollectionSlug,
-  Config,
-  Field,
-  FieldHook,
-  GlobalAfterChangeHook,
-  GlobalConfig,
-  GlobalSlug,
-  Plugin,
-  RelationshipField,
+import {
+  type CollectionSlug,
+  type Config,
+  type Field,
+  type FieldHook,
+  flattenTopLevelFields,
+  type GlobalAfterChangeHook,
+  type GlobalConfig,
+  type GlobalSlug,
+  type Plugin,
+  type RelationshipField,
 } from "payload";
 
 import { createActivityDiagnostics } from "./activity-diagnostics.ts";
@@ -53,18 +53,26 @@ const PAYLOAD_OWNED_FIELD_NAMES = new Set([
   "url",
   "width",
 ]);
-const AUTH_BASE_FIELD_NAMES = new Set([
+const PAYLOAD_AUTH_FIELD_NAMES = new Set([
+  "_verificationToken",
+  "_verified",
+  "apiKey",
+  "apiKeyIndex",
   "collection",
   "email",
+  "enableAPIKey",
+  "hasAPIKey",
   "hash",
+  "lockUntil",
+  "loginAttempts",
   "password",
   "resetPasswordExpiration",
+  "resetPasswordRequestedAt",
   "resetPasswordToken",
   "salt",
+  "sessions",
+  "username",
 ]);
-const AUTH_API_KEY_FIELD_NAMES = new Set(["apiKey", "apiKeyIndex", "enableAPIKey"]);
-const AUTH_VERIFICATION_FIELD_NAMES = new Set(["_verificationToken", "_verified"]);
-const AUTH_ACCOUNT_LOCK_FIELD_NAMES = new Set(["lockUntil", "loginAttempts"]);
 
 class ActivityPluginConfigError extends Error {
   override name = "ActivityPluginConfigError";
@@ -161,55 +169,8 @@ const resolveBoolean = (
   return value;
 };
 
-const hasTopLevelDataField = (fields: Field[], fieldName: string): boolean =>
-  fields.some((field) => {
-    if ("name" in field && typeof field.name === "string") {
-      return field.name === fieldName;
-    }
-
-    if (field.type === "row" || field.type === "collapsible") {
-      return hasTopLevelDataField(field.fields, fieldName);
-    }
-
-    if (field.type === "tabs") {
-      return field.tabs.some((tab) =>
-        "name" in tab && typeof tab.name === "string"
-          ? tab.name === fieldName
-          : hasTopLevelDataField(tab.fields, fieldName),
-      );
-    }
-
-    return false;
-  });
-
-const hasPayloadAuthField = (collection: CollectionConfig, fieldName: string) => {
-  if (!collection.auth) {
-    return false;
-  }
-
-  const auth = collection.auth === true ? {} : collection.auth;
-
-  if (auth.useAPIKey && AUTH_API_KEY_FIELD_NAMES.has(fieldName)) {
-    return true;
-  }
-
-  const localFieldsEnabled =
-    !auth.disableLocalStrategy ||
-    (typeof auth.disableLocalStrategy === "object" && auth.disableLocalStrategy.enableFields);
-
-  if (!localFieldsEnabled) {
-    return false;
-  }
-
-  return (
-    AUTH_BASE_FIELD_NAMES.has(fieldName) ||
-    (Boolean(auth.loginWithUsername) && fieldName === "username") ||
-    (Boolean(auth.verify) && AUTH_VERIFICATION_FIELD_NAMES.has(fieldName)) ||
-    ((auth.maxLoginAttempts === undefined || auth.maxLoginAttempts > 0) &&
-      AUTH_ACCOUNT_LOCK_FIELD_NAMES.has(fieldName)) ||
-    (auth.useSessions !== false && fieldName === "sessions")
-  );
-};
+const hasTopLevelDataField = (fields: Field[], fieldName: string) =>
+  flattenTopLevelFields(fields).some((field) => field.name === fieldName);
 
 const findConfigurationProblems = (
   config: Config,
@@ -255,7 +216,7 @@ const findConfigurationProblems = (
       );
     }
 
-    if (hasPayloadAuthField(collection, fieldName)) {
+    if (collection.auth && PAYLOAD_AUTH_FIELD_NAMES.has(fieldName)) {
       problems.push(
         `Collection "${slug}" reserves the top-level field "${fieldName}" for Payload authentication.`,
       );

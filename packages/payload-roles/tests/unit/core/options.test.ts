@@ -1,4 +1,5 @@
-import type { CollectionConfig } from "payload";
+import { sqliteAdapter } from "@payloadcms/db-sqlite";
+import { type CollectionConfig, type Config, type Field, sanitizeConfig } from "payload";
 import { expect, test } from "vitest";
 
 import { resolveOptions } from "../../../src/options.ts";
@@ -66,12 +67,71 @@ test("every configuration problem is reported in one pass", () => {
   ]);
 });
 
-test("the field Payload adds for a forgot-password interval is reserved", () => {
-  const { problems } = resolveOptions(config(), {
-    collections: ["posts"],
-    superAdminField: "resetPasswordRequestedAt",
-  });
-  expect(problems).toEqual(['Field "resetPasswordRequestedAt" on "users" is reserved by Payload.']);
+// Turns on every option that makes Payload add top-level fields to an auth collection.
+const maximalConfig = () =>
+  ({
+    collections: [
+      {
+        auth: {
+          forgotPassword: { minRequestInterval: 60_000 },
+          loginWithUsername: true,
+          maxLoginAttempts: 5,
+          useAPIKey: true,
+          useSessions: true,
+          verify: true,
+        },
+        fields: [],
+        folders: true,
+        slug: "users",
+        trash: true,
+      },
+      { fields: [], slug: "posts" },
+    ],
+    db: sqliteAdapter({ client: { url: ":memory:" } }),
+    secret: "roles-unit-test-secret",
+  }) satisfies Config;
+
+test("every field name Payload adds to the user collection is reserved", async () => {
+  const { collections } = await sanitizeConfig(maximalConfig());
+  const payloadFieldNames = collections
+    .filter(({ slug }) => slug === "users")
+    .flatMap(({ fields }) => fields.flatMap((field) => ("name" in field ? [field.name] : [])));
+
+  const acceptedNames = payloadFieldNames.filter(
+    (name) =>
+      !resolveOptions(maximalConfig(), { collections: ["posts"], rolesField: name }).problems.some(
+        (problem) => problem.includes(`"${name}"`),
+      ),
+  );
+
+  expect(
+    acceptedNames,
+    "payload-roles accepts these Payload-owned field names; add them to RESERVED_USER_FIELDS in src/options.ts",
+  ).toEqual([]);
+});
+
+test.each([
+  ["a row", { fields: [{ name: "team", type: "text" }], type: "row" }],
+  [
+    "a collapsible",
+    { fields: [{ name: "team", type: "text" }], label: "Team", type: "collapsible" },
+  ],
+  ["an unnamed group", { fields: [{ name: "team", type: "text" }], label: "Team", type: "group" }],
+  [
+    "an unnamed tab",
+    { tabs: [{ fields: [{ name: "team", type: "text" }], label: "Team" }], type: "tabs" },
+  ],
+] satisfies [string, Field][])("a user field hidden in %s is detected", (_label, field) => {
+  const { problems } = resolveOptions(
+    {
+      collections: [
+        { auth: true, fields: [field], slug: "users" },
+        { fields: [], slug: "posts" },
+      ],
+    },
+    { collections: ["posts"], rolesField: "team" },
+  );
+  expect(problems).toEqual(['Collection "users" already has a top-level field named "team".']);
 });
 
 test("no managed target and an unsafe field name are rejected", () => {

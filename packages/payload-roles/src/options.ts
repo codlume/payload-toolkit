@@ -1,4 +1,10 @@
-import type { CollectionConfig, CollectionSlug, Config, Field, GlobalSlug } from "payload";
+import {
+  type CollectionConfig,
+  type CollectionSlug,
+  type Config,
+  flattenTopLevelFields,
+  type GlobalSlug,
+} from "payload";
 
 import { PLUGIN_SLUG, type ResolvedOptions } from "./contract.ts";
 
@@ -47,6 +53,7 @@ const RESERVED_USER_FIELDS: ReadonlySet<string> = new Set([
   "deletedAt",
   "email",
   "enableAPIKey",
+  "hasAPIKey",
   "hash",
   "id",
   "lockUntil",
@@ -128,31 +135,13 @@ const resolveBoolean = (
   return value;
 };
 
-const hasTopLevelDataField = (fields: Field[], fieldName: string): boolean =>
-  fields.some((field) => {
-    if ("name" in field && typeof field.name === "string") {
-      return field.name === fieldName;
-    }
-    if (field.type === "row" || field.type === "collapsible") {
-      return hasTopLevelDataField(field.fields, fieldName);
-    }
-    if (field.type === "tabs") {
-      return field.tabs.some((tab) =>
-        "name" in tab && typeof tab.name === "string"
-          ? tab.name === fieldName
-          : hasTopLevelDataField(tab.fields, fieldName),
-      );
-    }
-    return false;
-  });
-
 const hasLocalizedStatus = (collection: Pick<CollectionConfig, "versions">) =>
   typeof collection.versions === "object" &&
   typeof collection.versions.drafts === "object" &&
   collection.versions.drafts.localizeStatus === true;
 
 export const resolveOptions = (
-  config: Pick<Config, "admin" | "collections" | "globals" | "plugins">,
+  config: Pick<Config, "admin" | "collections" | "folders" | "globals" | "plugins">,
   options: RolesPluginOptions,
 ): { options: ResolvedOptions; problems: string[] } => {
   const problems: string[] = [];
@@ -206,10 +195,14 @@ export const resolveOptions = (
         "`rolesField`, `superAdminField`, and the bootstrap claim field must have distinct names.",
       );
     }
+    const folderField =
+      users.folders && config.folders !== false
+        ? (config.folders?.fieldName ?? "folder")
+        : undefined;
     for (const name of names) {
-      if (RESERVED_USER_FIELDS.has(name)) {
+      if (RESERVED_USER_FIELDS.has(name) || name === folderField) {
         problems.push(`Field "${name}" on "${userCollection}" is reserved by Payload.`);
-      } else if (hasTopLevelDataField(users.fields, name)) {
+      } else if (flattenTopLevelFields(users.fields).some((field) => field.name === name)) {
         problems.push(
           `Collection "${userCollection}" already has a top-level field named "${name}".`,
         );

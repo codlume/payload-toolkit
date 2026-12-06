@@ -48,6 +48,7 @@
     "@payloadcms/db-sqlite": "3.88.0",
     "graphql": "16.14.2",
     "payload": "3.88.0",
+    "payload-newest": "npm:payload@3.90.1",
     "typescript": "5.9.3",
     "vitest": "4.1.9"
   },
