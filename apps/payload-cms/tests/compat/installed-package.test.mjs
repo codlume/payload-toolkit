@@ -13,7 +13,9 @@ const verifiedPeerRanges = {
   "@codlume/payload-blurhash": { "@payloadcms/ui": ">=3.88.0 <4", payload: ">=3.88.0 <4" },
   "@codlume/payload-live-preview": { "@payloadcms/ui": ">=3.88.0 <4", payload: ">=3.88.0 <4" },
 };
-const pluginNames = Object.keys(verifiedPeerRanges);
+const pluginNames = Object.entries(applicationPackageJSON.dependencies)
+  .filter(([, specifier]) => specifier.startsWith("file:"))
+  .map(([name]) => name);
 const installedPlugins = Object.fromEntries(
   await Promise.all(
     pluginNames.map(async (name) => {

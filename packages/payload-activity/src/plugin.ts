@@ -319,14 +319,14 @@ const createAttributionHook =
   };
 
 const createRestoreAttributionHook = (
-  { adminUserCollection, enabled, fieldName }: ResolvedOptions,
+  { adminUserCollection, fieldName }: ResolvedOptions,
   diagnostics: ReturnType<typeof createActivityDiagnostics>,
 ): GlobalAfterChangeHook => {
-  const resolveAttribution = createAttributionHook(enabled, adminUserCollection, diagnostics);
+  const resolveAttribution = createAttributionHook(true, adminUserCollection, diagnostics);
 
   return async ({ data, doc, global, req }) => {
     // Global restores pass the saved result as both data and doc, unlike ordinary writes.
-    if (!enabled || !req.context.isRestoringVersion || data !== doc) {
+    if (!req.context.isRestoringVersion || data !== doc) {
       return doc;
     }
 
@@ -421,7 +421,7 @@ export const activityPlugin = (options: ActivityPluginOptions): Plugin => {
       ),
       globals: (config.globals ?? []).map((global) => {
         const transformed = transformGlobal(global);
-        if (transformed !== global) {
+        if (resolvedOptions.enabled && transformed !== global) {
           transformed.hooks = {
             ...global.hooks,
             afterChange: [restoreAttribution, ...(global.hooks?.afterChange ?? [])],

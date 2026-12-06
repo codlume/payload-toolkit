@@ -166,44 +166,87 @@ test("a renewed Admin handshake cancels pending preview locates before new local
   expect(translated.hasAttribute("data-payload-block-highlight")).toBe(true);
 });
 
-test("a preview click cancels the pending find for an earlier Admin pick", async () => {
-  vi.useFakeTimers();
-  const { message, parent, element } = setupPeer();
-  message(ready);
-  message({ ...ready, event: "locate", ids: ["earlier"] });
-  parent.postMessage.mockClear();
-  element.click();
-  expect(parent.postMessage.mock.calls).toEqual([
-    [{ ...ready, event: "locate", ids: ["one"] }, "https://admin.example"],
-  ]);
-  document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="earlier">Earlier</p>');
-  await vi.advanceTimersByTimeAsync(500);
-  expect(document.querySelector("[data-payload-block-highlight]")).toBeNull();
-});
-
 // jsdom has no layout or scrolling, so the block reports a place under the viewport and the scroll calls are spies.
 const setupScroll = () => {
   document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="below">Below</p>');
   const below = document.querySelector<HTMLElement>('[data-payload-block="below"]')!;
   vi.spyOn(below, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 5000, 100, 100));
-  const scrollIntoView = vi.fn();
-  below.scrollIntoView = scrollIntoView;
-  return { below, scrollIntoView, scrollTo: vi.spyOn(window, "scrollTo").mockReturnValue() };
+  below.scrollIntoView = vi.fn();
+  return { below, scrollTo: vi.spyOn(window, "scrollTo").mockReturnValue() };
 };
 // A scroll to the current position is how a page aborts its own smooth scroll.
 const stopped = [[{ left: 0, top: 0, behavior: "instant" }]];
 
-test("a preview click cancels the scroll to an earlier Admin pick", async () => {
+const pick = (id: string) => ({ ...ready, event: "locate", ids: [id] });
+const highlighted = (id: string) =>
+  !!document
+    .querySelector(`[data-payload-block="${id}"]`)
+    ?.hasAttribute("data-payload-block-highlight");
+type Peer = ReturnType<typeof setupPeer>;
+
+// Each starts an Admin pick that is still in flight, and returns what that pick still did afterwards.
+const earlierPicks: [string, (peer: Peer) => () => Promise<string[]>][] = [
+  [
+    "find",
+    ({ message }) => {
+      message(pick("late"));
+      return async () => {
+        document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="late">Late</p>');
+        await vi.advanceTimersByTimeAsync(0);
+        return highlighted("late") ? ["highlighted the block once it rendered"] : [];
+      };
+    },
+  ],
+  [
+    "scroll",
+    ({ message }) => {
+      const { scrollTo } = setupScroll();
+      message(pick("below"));
+      return async () => {
+        const leaks = scrollTo.mock.calls.length ? [] : ["kept scrolling to the block"];
+        await vi.advanceTimersByTimeAsync(700);
+        return highlighted("below") ? [...leaks, "highlighted the block after scrolling"] : leaks;
+      };
+    },
+  ],
+  [
+    "highlight",
+    ({ message }) => {
+      document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="shown">Shown</p>');
+      message(pick("shown"));
+      return async () => (highlighted("shown") ? ["left the block highlighted"] : []);
+    },
+  ],
+];
+const intents: [string, (peer: Peer) => void][] = [
+  ["a preview click", ({ element }) => element.click()],
+  ["a renewed Admin handshake", ({ message }) => message(ready)],
+  ["a newer Admin pick", ({ message }) => message(pick("absent"))],
+  ["disposal", ({ dispose }) => dispose()],
+];
+
+test.each(earlierPicks)("with no new intent, an Admin pick completes its %s", async (_, start) => {
   vi.useFakeTimers();
-  const { message, element } = setupPeer();
-  const { below, scrollIntoView, scrollTo } = setupScroll();
-  message(ready);
-  message({ ...ready, event: "locate", ids: ["below"] });
-  expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  element.click();
-  expect(scrollTo.mock.calls).toEqual(stopped);
-  await vi.advanceTimersByTimeAsync(700);
-  expect(below.hasAttribute("data-payload-block-highlight")).toBe(false);
+  const peer = setupPeer();
+  peer.message(ready);
+  const leaks = start(peer);
+  expect(await leaks()).not.toEqual([]);
+});
+
+test.each(
+  intents.flatMap(([intent, apply]) =>
+    earlierPicks.map(([work, start]) => ({ intent, apply, work, start })),
+  ),
+)("$intent cancels the $work of an earlier Admin pick", async ({ intent, apply, work, start }) => {
+  vi.useFakeTimers();
+  const peer = setupPeer();
+  peer.message(ready);
+  const leaks = start(peer);
+  apply(peer);
+  expect(
+    await leaks(),
+    `${intent} did not cancel the ${work} of an earlier Admin pick. Every intent must pass through connect(), which cancels pending work first.`,
+  ).toEqual([]);
 });
 
 test("a preview click stops a scroll that outlasts the highlight wait, but not one that ended", async () => {
@@ -223,17 +266,6 @@ test("a preview click stops a scroll that outlasts the highlight wait, but not o
   expect(scrollTo.mock.calls).toEqual(stopped);
 });
 
-test("a preview click clears the highlight of an earlier Admin pick", () => {
-  const { message, element } = setupPeer();
-  document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="shown">Shown</p>');
-  const shown = document.querySelector<HTMLElement>('[data-payload-block="shown"]')!;
-  message(ready);
-  message({ ...ready, event: "locate", ids: ["shown"] });
-  expect(shown.hasAttribute("data-payload-block-highlight")).toBe(true);
-  element.click();
-  expect(shown.hasAttribute("data-payload-block-highlight")).toBe(false);
-});
-
 test("missing targets expire after two seconds instead of locating a later rendering", async () => {
   vi.useFakeTimers();
   const log = vi.spyOn(console, "debug");
@@ -249,21 +281,6 @@ test("missing targets expire after two seconds instead of locating a later rende
   expect(
     document
       .querySelector('[data-payload-block="late"]')
-      ?.hasAttribute("data-payload-block-highlight"),
-  ).toBe(false);
-});
-
-test("cleanup cancels pending rendering requests", async () => {
-  vi.useFakeTimers();
-  const { message, dispose } = setupPeer();
-  message(ready);
-  message({ ...ready, event: "locate", ids: ["disposed"] });
-  dispose();
-  document.body.insertAdjacentHTML("beforeend", '<p data-payload-block="disposed">Disposed</p>');
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(
-    document
-      .querySelector('[data-payload-block="disposed"]')
       ?.hasAttribute("data-payload-block-highlight"),
   ).toBe(false);
 });

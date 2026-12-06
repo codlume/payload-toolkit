@@ -216,8 +216,8 @@ with `unpublish` alone cannot unpublish. Grant the full set for now.
 
 ## Disabled mode
 
-`enabled: false` keeps the roles collection and the user fields, logs `enforcement_disabled` at
-startup, and composes nothing. App access decides alone, which is fail-open. The `roles` and
+`enabled: false` keeps the roles collection, the user fields and the plugin's state in
+`config.custom`, logs `enforcement_disabled` at startup, and composes nothing. App access decides alone, which is fail-open. The `roles` and
 `superAdmin` fields carry no plugin access rules either, so whoever the app lets update a user can
 set them, and the guards do not run. The roles collection still admits only signed-in users of the
 user collection. The bootstrap still runs so the first user can administer roles once enforcement

@@ -59,6 +59,130 @@ const setup = (debug = false) => {
   return { post, peer, render, message: receive, input: document.querySelector("input")! };
 };
 const ready = { type: "@codlume/payload-live-preview", event: "ready" };
+const pick = (id: string) => ({ ...ready, event: "locate", ids: [id] });
+const focus = (element: Element) =>
+  element.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+type Admin = ReturnType<typeof setup>;
+
+const addLateRow = () => {
+  context.form.getFields.mockReturnValue({
+    layout: {
+      rows: [
+        { id: "one", blockType: "text" },
+        { id: "late", blockType: "text" },
+      ],
+    },
+  });
+  document
+    .querySelector("form")!
+    .insertAdjacentHTML(
+      "beforeend",
+      '<div id="layout-row-1"><div class="blocks-field__row"><input /></div></div>',
+    );
+  return document.querySelector<HTMLElement>("#layout-row-1 .blocks-field__row")!;
+};
+const highlighted = () =>
+  !!document
+    .querySelector("#layout-row-1 .blocks-field__row")
+    ?.hasAttribute("data-payload-block-highlight");
+
+// Each starts an earlier pick of `late` that is still in flight, and returns what that pick still did afterwards.
+const earlierPicks: [string, (admin: Admin) => () => Promise<string[]>][] = [
+  [
+    "find",
+    ({ message }) => {
+      message(pick("late"));
+      return async () => {
+        addLateRow();
+        await vi.advanceTimersByTimeAsync(0);
+        return highlighted() ? ["highlighted the row once it rendered"] : [];
+      };
+    },
+  ],
+  [
+    "scroll",
+    ({ message }) => {
+      const late = addLateRow();
+      // jsdom has no layout, so the row reports a place under the viewport.
+      vi.spyOn(late, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 5000, 100, 100));
+      late.scrollIntoView = vi.fn();
+      const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue();
+      message(pick("late"));
+      return async () => {
+        const leaks = scrollTo.mock.calls.length ? [] : ["kept scrolling to the row"];
+        await vi.advanceTimersByTimeAsync(700);
+        return highlighted() ? [...leaks, "highlighted the row after scrolling"] : leaks;
+      };
+    },
+  ],
+  [
+    "highlight",
+    ({ message }) => {
+      addLateRow();
+      message(pick("late"));
+      return async () => (highlighted() ? ["left the row highlighted"] : []);
+    },
+  ],
+  [
+    "selection",
+    ({ post }) => {
+      const late = addLateRow();
+      focus(late);
+      return async () => {
+        post.mockClear();
+        focus(late);
+        return post.mock.calls.length ? [] : ["ignored selecting the row again"];
+      };
+    },
+  ],
+];
+const intents: [string, (admin: Admin) => void][] = [
+  ["an Admin selection", ({ input }) => focus(input)],
+  ["a preview click", ({ message }) => message(pick("absent"))],
+  ["a renewed preview handshake", ({ message }) => message(ready)],
+  [
+    "a preview reload",
+    ({ message }) => {
+      context.preview.iframeRef.current!.dispatchEvent(new Event("load"));
+      message({ ...ready, ack: true });
+    },
+  ],
+  [
+    "a locale change",
+    ({ message, render }) => {
+      context.locale.code = "pl";
+      render();
+      message({ ...ready, ack: true });
+    },
+  ],
+];
+
+test.each(earlierPicks)(
+  "with no new intent, an earlier pick completes its %s",
+  async (_, start) => {
+    vi.useFakeTimers();
+    const admin = setup();
+    admin.message(ready);
+    const leaks = start(admin);
+    expect(await leaks()).not.toEqual([]);
+  },
+);
+
+test.each(
+  intents.flatMap(([intent, apply]) =>
+    earlierPicks.map(([work, start]) => ({ intent, apply, work, start })),
+  ),
+)("$intent cancels the $work of an earlier pick", async ({ intent, apply, work, start }) => {
+  vi.useFakeTimers();
+  const admin = setup();
+  admin.message(ready);
+  const leaks = start(admin);
+  apply(admin);
+  expect(
+    await leaks(),
+    `${intent} did not cancel the ${work} of an earlier pick. Every intent must pass through connect(), which cancels pending work first.`,
+  ).toEqual([]);
+});
 
 test("locale changes cancel pending work and renew selection against current fields without navigation", async () => {
   vi.useFakeTimers();

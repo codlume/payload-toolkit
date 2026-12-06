@@ -60,7 +60,7 @@ stateDiagram-v2
 
 The chart config uses two blocks, at most one message in flight each way, and block symmetry (306 states). `PreviewLinkingDeep.cfg` allows three messages each way with no symmetry (64,893 states) and gives the same results. Breaking the model one guard at a time made each holding rule fail on its own change, so no rule holds vacuously.
 
-The `click` handler in `packages/payload-live-preview/src/bridge.ts` calls `work.cancel()` and `visuals.cancelReveal()` before it sends `locate`, as the Admin `select` in `src/client.tsx` does. `cancelReveal()` also stops a smooth scroll still in flight. Before [#134](https://github.com/codlume/payload-toolkit/issues/134), the click sent only `locate`, and for up to 2 seconds the preview could scroll to and highlight an earlier Admin pick.
+`connect()` in `packages/payload-live-preview/src/channel.ts` runs each side's `cancel` before every intent: a sent or received `locate`, a renewed handshake, and disposal. `cancel` drops that side's pending find and reveal, and in Admin the selection, so the cancel rules hold by construction. `cancelReveal()` also stops a smooth scroll still in flight. Tables in `tests/unit/bridge.test.ts` and `tests/unit/admin.test.tsx` run every intent against every kind of pending work. Before [#134](https://github.com/codlume/payload-toolkit/issues/134), the click sent only `locate`, and for up to 2 seconds the preview could scroll to and highlight an earlier Admin pick.
 
 ## What the model leaves out
 
