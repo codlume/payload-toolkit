@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/codlume/payload-toolkit/compare/payload-activity-v0.1.1...payload-activity-v0.1.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* reject every field name Payload owns in each plugin ([#143](https://github.com/codlume/payload-toolkit/issues/143)) ([6f8c2c5](https://github.com/codlume/payload-toolkit/commit/6f8c2c5597125e9e844ee4df1fc89d0cf3155fbb))
+
 ## [0.1.1](https://github.com/codlume/payload-toolkit/compare/payload-activity-v0.1.0...payload-activity-v0.1.1) (2026-09-27)
 
 
