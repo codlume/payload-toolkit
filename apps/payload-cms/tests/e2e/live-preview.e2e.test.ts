@@ -312,9 +312,22 @@ for (const route of previewRoutes) {
   });
 
   test(`${route} new blocks become linkable when native preview renders them`, async ({ page }) => {
+    // Payload can drop an edit made while an autosave is in flight, so autosave only after the fill.
+    await page.clock.install();
     await login(page);
     const preview = await openLinkedPreview(page, seededPage.id, route);
+    const advanceUntil = (done: () => boolean | Promise<boolean>) =>
+      expect
+        .poll(
+          async () => {
+            await page.clock.runFor(50);
+            return done();
+          },
+          { intervals: [50], timeout: 15000 },
+        )
+        .toBe(true);
     const { promise: saveGate, resolve: releaseSave } = Promise.withResolvers<void>();
+    let saving = false;
     const savedResponse = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
@@ -322,14 +335,37 @@ for (const route of previewRoutes) {
         new URL(response.url()).searchParams.get("autosave") === "true",
     );
     await page.route("**/api/pages/**", async (request) => {
-      if (request.request().method() === "PATCH") await saveGate;
+      if (request.request().method() === "PATCH") {
+        saving = true;
+        await saveGate;
+      }
       await request.continue();
     });
     try {
       await page.getByRole("button", { name: "Add Layout", exact: true }).click();
-      await page.getByRole("button", { name: "Text", exact: true }).click();
+      const text = page.getByRole("button", { name: "Text", exact: true });
+      await expect(text).toBeVisible();
+      await page.clock.pauseAt(Date.now() + 1000);
+      let rowRequested = false;
+      const rowState = page
+        .waitForRequest(
+          (request) =>
+            request.method() === "POST" &&
+            new URL(request.url()).pathname === `/admin/collections/pages/${seededPage.id}`,
+        )
+        .then((request) => {
+          rowRequested = true;
+          return request.response();
+        });
+      await text.click();
+      // Payload requests the new row's fields after 250 ms and shows them 500 ms after they load,
+      // inside the 800 ms autosave interval.
+      await advanceUntil(() => rowRequested);
+      await rowState;
       const field = page.locator("#field-layout__6__content");
+      await advanceUntil(() => field.isVisible());
       await field.fill("New linked text");
+      await advanceUntil(() => saving);
       if (route === "/pages-client/") {
         await expect(preview.getByText("New linked text", { exact: true })).toBeVisible();
         await preview.getByText("New linked text", { exact: true }).click();
@@ -343,7 +379,9 @@ for (const route of previewRoutes) {
     } finally {
       releaseSave();
     }
-    expect((await savedResponse).ok()).toBe(true);
+    const autosave = await savedResponse;
+    expect(autosave.ok()).toBe(true);
+    expect(autosave.request().postData()).toContain("New linked text");
     const target = preview.getByText("New linked text", { exact: true });
     await expect(target).toBeVisible();
     await target.click();
