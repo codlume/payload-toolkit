@@ -9,4 +9,7 @@ export default defineConfig({
     deps: { neverBundle: ["@codlume/payload-roles/client"] },
     platform: "node",
   },
+  test: {
+    setupFiles: ["../../tests/assertion-budget.ts"],
+  },
 });

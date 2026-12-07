@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 
 const validationIgnorePatterns = [
@@ -40,5 +41,9 @@ export default defineConfig({
       typeAware: true,
       typeCheck: true,
     },
+  },
+  // Vitest finds this config from tools/release-tools and apps/payload-cms, which have none.
+  test: {
+    setupFiles: [fileURLToPath(new URL("tests/assertion-budget.ts", import.meta.url))],
   },
 });

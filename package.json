@@ -24,7 +24,8 @@
     "typecheck": "pnpm build:packages && vp check --no-fmt --no-lint"
   },
   "devDependencies": {
-    "vite-plus": "0.2.2"
+    "vite-plus": "0.2.2",
+    "vitest": "4.1.9"
   },
   "engines": {
     "node": "24.13.1"
