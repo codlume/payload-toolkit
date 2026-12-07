@@ -1,6 +1,7 @@
 // The users write hook loads only the roles `roleIdsRead` names. These tests walk editors,
 // targets and bodies, and check for each that the decision reads no other role and comes out
 // the same as with every role loaded.
+import { isDeepStrictEqual } from "node:util";
 import { expect, test } from "vitest";
 
 import type { Capabilities, Grants } from "../../../src/contract.ts";
@@ -143,20 +144,28 @@ const named = ({ editor, raw, target }: Case) =>
 test("a decision reads only the roles named for it, and matches the decision with every role loaded", () => {
   const outcomes = new Set<string>();
   let withoutRoles = 0;
+  const violations: string[] = [];
   for (const current of cases) {
     const ids = named(current);
     const lazy = judge(current, new Map([...ROLES].filter(([id]) => ids.includes(id))));
     const eager = judge(current, ROLES);
     const label = JSON.stringify({ ...current, target: current.target?.doc ?? null });
 
-    expect(ids, label).toEqual(expect.arrayContaining(lazy.reads));
-    expect(ids, label).toEqual(expect.arrayContaining(eager.reads));
-    expect(lazy.decision, label).toEqual(eager.decision);
+    const unnamed = [...lazy.reads, ...eager.reads].filter((id) => !ids.includes(id));
+    if (unnamed.length > 0) {
+      violations.push(`${label}: read unnamed roles ${JSON.stringify(unnamed)}`);
+    }
+    if (!isDeepStrictEqual(lazy.decision, eager.decision)) {
+      violations.push(
+        `${label}: decided ${JSON.stringify(lazy.decision)} but ${JSON.stringify(eager.decision)} with every role`,
+      );
+    }
 
     const decision: Decision = eager.decision;
     outcomes.add(decision.kind === "forbidden" ? decision.reason : decision.kind);
     withoutRoles += ids.length === 0 ? 1 : 0;
   }
+  expect(violations.slice(0, 10), `${violations.length} violations`).toEqual([]);
 
   // The walk reaches every outcome the decision has, and both sides of the load.
   expect([...outcomes].toSorted()).toEqual([
