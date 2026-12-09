@@ -787,6 +787,7 @@ test("an allow before the row is read stays an allow for every stored row Payloa
   const subsets = Array.from({ length: 2 ** actions.length }, (_unused, mask) =>
     actions.filter((_action, bit) => (mask & (1 << bit)) !== 0),
   );
+  const violations: string[] = [];
   for (const res of [pages, plain]) {
     for (const data of bodies) {
       for (const draft of [false, true]) {
@@ -808,10 +809,12 @@ test("an allow before the row is read stays an allow for every stored row Payloa
                 continue;
               }
               for (const candidate of reachable) {
-                expect(
-                  judge(res, settleBefore(res, facts, candidate), holds).kind,
-                  JSON.stringify({ candidate, data, draft, fill, held, trash }),
-                ).toBe("allow");
+                const kind = judge(res, settleBefore(res, facts, candidate), holds).kind;
+                if (kind !== "allow") {
+                  violations.push(
+                    `${JSON.stringify({ candidate, data, draft, fill, held, trash })}: ${kind}`,
+                  );
+                }
               }
             }
           }
@@ -819,6 +822,7 @@ test("an allow before the row is read stays an allow for every stored row Payloa
       }
     }
   }
+  expect(violations.slice(0, 10), `${violations.length} violations`).toEqual([]);
 });
 
 // A body that sets a `deletedAt` date is left out. A trashed main row needs no trash to stay
@@ -846,6 +850,7 @@ test("neither the pre-access check nor the access floor refuses a write the stor
   const subsets = Array.from({ length: 2 ** actions.length }, (_unused, mask) =>
     actions.filter((_action, bit) => (mask & (1 << bit)) !== 0),
   );
+  const violations: string[] = [];
   const admits = (
     res: RulesResource,
     planned: RequestView,
@@ -862,11 +867,13 @@ test("neither the pre-access check nor the access floor refuses a write the stor
         continue;
       }
       const label = JSON.stringify({ asked, held, main, written });
-      expect(judge(res, preAccess, holds).kind, label).not.toBe("deny");
-      expect(
-        floor.filter((action) => !holds(action)),
-        label,
-      ).toEqual([]);
+      if (judge(res, preAccess, holds).kind === "deny") {
+        violations.push(`${label}: pre-access check denies`);
+      }
+      const missing = floor.filter((action) => !holds(action));
+      if (missing.length > 0) {
+        violations.push(`${label}: floor also needs ${missing.join(", ")}`);
+      }
     }
   };
   for (const res of [pages, plain]) {
@@ -896,4 +903,5 @@ test("neither the pre-access check nor the access floor refuses a write the stor
       }
     }
   }
+  expect(violations.slice(0, 10), `${violations.length} violations`).toEqual([]);
 });

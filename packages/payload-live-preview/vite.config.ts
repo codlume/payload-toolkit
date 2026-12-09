@@ -9,4 +9,7 @@ export default defineConfig({
     root: "src",
     platform: "node",
   },
+  test: {
+    setupFiles: ["../../tests/assertion-budget.ts"],
+  },
 });
