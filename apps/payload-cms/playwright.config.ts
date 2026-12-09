@@ -22,6 +22,7 @@ const enabledPort = Number(requireEnvironment("PAYLOAD_E2E_ENABLED_PORT"));
 const disabledPort = Number(requireEnvironment("PAYLOAD_E2E_DISABLED_PORT"));
 
 export default defineConfig({
+  failOnFlakyTests: Boolean(process.env.CI),
   forbidOnly: Boolean(process.env.CI),
   outputDir: path.join(stateDirectory, "playwright-output"),
   projects: [
